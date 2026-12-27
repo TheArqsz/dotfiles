@@ -416,6 +416,10 @@ bootstrap_golang() {
 		step "Golang is already installed"
 		return 0
 	fi
+	if [[ "$(uname -s)" != "Linux" ]]; then
+		step "Golang bootstrap supports Linux only"
+		return 1
+	fi
 	if ! _cmd_exists curl; then
 		step "Installing Go dependency - curl"
 		sudo apt-get install --show-progress -yqq curl
