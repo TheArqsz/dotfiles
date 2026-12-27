@@ -412,20 +412,38 @@ bootstrap_updog() {
 
 bootstrap_golang() {
 	echo
-	if ! _cmd_exists go || [[ "$force_reinstall" == "true" ]]; then
-		if ! _cmd_exists curl; then
-			step "Installing Go dependency - curl"
-			sudo apt-get install --show-progress -yqq curl
-		fi
-		step "Installing Golang"
-		GO_LATEST_VERSION_ENDPOINT=$(curl -sL https://go.dev/dl/ | \grep 'download.*downloadBox' | \grep -io "/dl/.*$(uname -s).*gz")
-		step "  Downloading official binary"
-		curl -# -SL "https://go.dev/$GO_LATEST_VERSION_ENDPOINT" --output golang.tar.gz
-		sudo tar -C /usr/local -xzf golang.tar.gz &&
-			rm golang.tar.gz
-		step "Golang installed"
-	else
+	if _cmd_exists go && [[ "$force_reinstall" != "true" ]]; then
 		step "Golang is already installed"
+		return 0
+	fi
+	if ! _cmd_exists curl; then
+		step "Installing Go dependency - curl"
+		sudo apt-get install --show-progress -yqq curl
+	fi
+
+	local arch version file tmp sum
+	case "$(uname -m)" in
+		x86_64) arch=amd64 ;;
+		aarch64 | arm64) arch=arm64 ;;
+		*) step "Unsupported architecture: $(uname -m)"; return 1 ;;
+	esac
+	version=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n1)
+	[[ "$version" == go* ]] || { step "Could not get latest Go version"; return 1; }
+	file="$version.linux-$arch.tar.gz"
+	tmp=$(mktemp -d) || return 1
+
+	step "Installing Golang $version"
+	if curl -# -fSL "https://dl.google.com/go/$file" -o "$tmp/$file" &&
+		sum=$(curl -fsSL "https://dl.google.com/go/$file.sha256") &&
+		echo "$sum  $tmp/$file" | sha256sum -c - &&
+		sudo rm -rf /usr/local/go &&
+		sudo tar -C /usr/local -xzf "$tmp/$file"; then
+		step "Golang installed"
+		rm -rf "$tmp"
+	else
+		step "Golang installation failed"
+		rm -rf "$tmp"
+		return 1
 	fi
 }
 
